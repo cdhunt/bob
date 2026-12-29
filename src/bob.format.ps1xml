@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Configuration>
+  <ViewDefinitions>
+    <View>
+      <Name>TaskGraph</Name>
+      <ViewSelectedBy><TypeName>TaskGraph</TypeName></ViewSelectedBy>
+      <CustomControl>
+        <CustomEntries>
+          <CustomEntry>
+            <CustomItem>
+              <ExpressionBinding>
+                <ScriptBlock>
+                  $width = ($_.Tasks.Keys | Measure-Object -Property Length -Maximum).Maximum
+                  $lines = foreach ($task in $_.Tasks.Values) {
+                      $arrow = if ($task.DependsOn) { ' &lt;- ' + ($task.DependsOn -join ', ') }
+                      if ($task.Condition) { $arrow += ' [conditional]' }
+                      ($task.Name.PadRight($width) + $arrow).TrimEnd()
+                  }
+                  $lines -join [Environment]::NewLine
+                </ScriptBlock>
+              </ExpressionBinding>
+            </CustomItem>
+          </CustomEntry>
+        </CustomEntries>
+      </CustomControl>
+    </View>
+    <View>
+      <Name>GraphTask</Name>
+      <ViewSelectedBy><TypeName>GraphTask</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader />
+          <TableColumnHeader />
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>DependsOn</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>TaskResult</Name>
+      <ViewSelectedBy><TypeName>TaskResult</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader />
+          <TableColumnHeader><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Seconds</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader />
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>'{0:0.0}' -f $_.Duration.TotalSeconds</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Output</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>TaskGraphResult</Name>
+      <ViewSelectedBy><TypeName>TaskGraphResult</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Width>7</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Seconds</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Tasks</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>'{0:0.0}' -f $_.Duration.TotalSeconds</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>($_.Tasks.Values | ForEach-Object { "$($_.Name): $($_.Status)" }) -join ', '</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+  </ViewDefinitions>
+</Configuration>
