@@ -2,6 +2,10 @@
 
 <!-- The section for the current major.minor version becomes the release notes on the PowerShell Gallery. -->
 
+## 1.1
+
+The new module bob.builder builds, tests and publishes PowerShell modules with a task graph. bob itself has no changes.
+
 ## 1.0
 
 bob is now a task graph. Tasks that use the output of another task, or name it with `-DependsOn`, wait for it. All other tasks run in parallel. `Task -If` decides at run time whether a task runs.

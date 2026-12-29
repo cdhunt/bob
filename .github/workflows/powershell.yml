@@ -7,6 +7,7 @@ on:
       - 'docs/**'
       - 'Changelog.md'
       - 'readme.md'
+      - 'builder/readme.md'
   pull_request:
     branches: [ "main" ]
   workflow_dispatch: # publishes to the PowerShell Gallery when started from main
@@ -33,7 +34,7 @@ jobs:
         with:
           # Check https://github.com/microsoft/action-psscriptanalyzer for more info about the options.
           # The below set up runs PSScriptAnalyzer to your entire repository and runs some basic security rules.
-          path: .\src
+          path: .\
           recurse: true
           # Include your own basic security rules. Removing this option will run all the rules
           includeRule: '"PSAvoidGlobalAliases", "PSAvoidUsingConvertToSecureStringWithPlainText"'
@@ -50,7 +51,7 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: ./build.ps1 build ${{ steps.nbgv.outputs.VersionMajor }} ${{ steps.nbgv.outputs.VersionMinor }} ${{ steps.nbgv.outputs.BuildNumber }} ${{ steps.nbgv.outputs.VersionRevision }} ${{ steps.nbgv.outputs.PrereleaseVersionNoLeadingHyphen }}
+        run: ./build.ps1 Build -Version ${{ steps.nbgv.outputs.VersionMajor }}.${{ steps.nbgv.outputs.VersionMinor }}.${{ steps.nbgv.outputs.BuildNumber }}.${{ steps.nbgv.outputs.VersionRevision }} -Prerelease '${{ steps.nbgv.outputs.PrereleaseVersionNoLeadingHyphen }}'
 
       - name: Store build output
         uses: actions/upload-artifact@v7
@@ -86,7 +87,7 @@ jobs:
 
       - name: Test
         shell: pwsh
-        run: ./build.ps1 test
+        run: ./build.ps1 Test -Prebuilt
 
   # Temporary paths, file locks and native commands work differently on Windows
   test-windows:
@@ -105,7 +106,7 @@ jobs:
 
       - name: Test
         shell: pwsh
-        run: ./build.ps1 test
+        run: ./build.ps1 Test -Prebuilt
 
   publish:
     name: Publish
@@ -126,6 +127,6 @@ jobs:
 
       - name: Publish
         shell: pwsh
-        run: ./build.ps1 publish
+        run: ./build.ps1 Publish -Prebuilt
         env:
           PSPublishApiKey: ${{ secrets.NUGETAPIKEY }}

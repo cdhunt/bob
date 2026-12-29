@@ -46,16 +46,18 @@ $result.Tasks.Values                               # status, duration and output
 
 [samples/build.ps1](samples/build.ps1) is a complete example. Bob needs PowerShell 7.6 or later.
 
-## Build it
+## Build PowerShell modules
+
+[bob.builder](builder/readme.md) is a second module with ready-made tasks to build, test and publish PowerShell modules.
+
+## Build this project
 
 ```powershell
-./build.ps1 build
+./build.ps1 Build, Test
 Import-Module ./publish/bob
 ```
 
-`./build.ps1 test` tests the module in `publish`, so build first.
-
-[build.graph.ps1](build.graph.ps1) has the same tasks as a graph, so bob builds itself: `./build.graph.ps1 Build, Test`. It tests a newly assembled module, so you do not have to build first.
+[build.ps1](build.ps1) uses bob.builder, so both modules build themselves from source.
 
 ## Use the output of a task
 
