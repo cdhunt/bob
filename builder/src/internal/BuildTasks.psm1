@@ -5,13 +5,16 @@ function Get-BuildVersion {
     param ([hashtable]$Build)
 
     $version = $Build.Version
-    if (!$version -and (Get-Command nbgv -CommandType Application -ErrorAction Ignore)) {
+    # nbgv counts commits, so it fails outside a git repository
+    $repository = $ProjectRoot
+    while ($repository -and !(Test-Path -LiteralPath (Join-Path $repository '.git'))) { $repository = Split-Path $repository }
+    if (!$version -and $repository -and (Get-Command nbgv -CommandType Application -ErrorAction Ignore)) {
         $nbgv = nbgv get-version --project $ProjectRoot --format json | ConvertFrom-Json
         $version = [version]::new($nbgv.VersionMajor, $nbgv.VersionMinor, $nbgv.BuildNumber, $nbgv.VersionRevision)
     }
     $file = Join-Path $ProjectRoot 'version.json'
     if (!$version -and (Test-Path -LiteralPath $file)) {
-        # Without nbgv, the last two parts are unknown
+        # Without nbgv, the number of commits is unknown
         if ((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).version -match '^\d+\.\d+(\.\d+){0,2}') { $version = [version]$Matches[0] }
     }
     $version ??= [version]'0.0.0.0'

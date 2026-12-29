@@ -4,8 +4,8 @@
 .DESCRIPTION
     Has the tasks that most module repositories need:
 
-    Version    The version from -Version or, without it, from Nerdbank.GitVersioning (nbgv) if it is installed, or from
-               the file version.json.
+    Version    The version from -Version. Without it, from Nerdbank.GitVersioning (nbgv) if it is installed and the
+               project is a git repository, or else from the file version.json.
     Changelog  The release notes of this version from the changelog.
     Prepare    Does nothing. Replace it to download or generate files before the modules are assembled.
     Module     Assembles the modules in a temporary directory. Its output is their directories.

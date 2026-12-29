@@ -66,7 +66,7 @@ Describe 'Assembling a module' {
         $data.PrivateData.PSData.Prerelease | Should -Be 'beta1'
     }
 
-    It 'reads the version from version.json without nbgv' -Skip:([bool](Get-Command nbgv -ErrorAction Ignore)) {
+    It 'reads the version from version.json outside a git repository' {
         $versioned = New-Project
         Set-Content "$versioned/version.json" '{ "version": "1.2-beta" }'
         $null = Invoke-ModuleBuild -ProjectRoot $versioned -Progress None -Settings $settings
