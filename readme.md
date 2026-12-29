@@ -1,57 +1,149 @@
 # Bob
 
-This project is an exploration of [Software Design Patterns in PowerShell](https://www.automatedops.com/blog/2018/04/11/software-design-patterns-in-powershell-strategy-pattern/).
-Currently, the goal isn't to produce a usable module, but to test out some ideas of how to put PowerShell modules together.
-By building a module on top of PowerShell classes utilizing the [Strategy pattern](http://www.blackwasp.co.uk/Strategy.aspx), we should be able to build a module that is easier to maintain and plug in additional functionality without changes to the core code.
-
-We can use multiple forms of invocation depending on preference and context.
+Bob runs a graph of PowerShell tasks. When a task uses the output of another task, it waits for that task. Everything else runs in parallel, similar to `docker buildx`.
 
 ```powershell
-# PS Classes w/Fluent API
-PS> [Job]::New('src', 'dst').
->>         AddStage([Clean]::New()).
->>         AddStage([Copy]::New()).
->>         AddStage([Test]::New()) | Select stages
+$graph = TaskGraph {
+    Task Version { '1.2.3' }
 
-Stages
-------
-{Clean, Copy, Test}
+    Task Compile {
+        Import-TaskItem ./src
+        dotnet build ./src -o ./bin -p:Version=$using:Version | Write-Host
+        Get-Item ./bin
+    }
 
-# Cmdlet Pipeline
-PS> New-BuildJob src dst | Add-StageClean | Add-StageCopy | Add-StageTest | Select stages
+    Task Test {
+        dotnet vstest "$using:Compile/App.Tests.dll" | Write-Host
+    }
 
-Stages
-------
-{Clean, Copy, Test}
-
-
-# Cmdlet Pipeline w/ Generic Cmdlet
-PS> New-BuildJob src dst | Add-StageClean | Add-StageCopy | Add-BuildStage -Stage ([Test]::New()) | Select stages
-
-Stages
-------
-{Clean, Copy, Test}
-
-
-# DSL
-BuildJob src dst {
-    CleanStg
-    CopyStg
-    TestStg
-} | Select stages
-
-Stages
-------
-{Clean, Copy, Test}
-
-# YAML Config
-PS> New-BuildFromYaml .\build.yaml | Select stages
-
-Stages
-------
-{Clean, Copy, Test}
+    Task Pack {
+        Compress-Archive "$using:Compile/*" "app.$using:Version.zip"
+        Export-TaskItem "app.$using:Version.zip" ./output
+    }
+}
 ```
 
-:warning: Please don't pay much attention to the names of things.
-This is not meant to be an example of a well-formed module.
-You probably won't win any scripting games by copying the structure of this module.
+`Compile` waits for `Version`. `Test` and `Pack` both wait for `Compile`, then run at the same time. Show the graph to check this:
+
+```text
+PS> $graph
+Version
+Compile <- Version
+Test    <- Compile
+Pack    <- Compile, Version
+```
+
+Run everything, or only some tasks and what they need:
+
+```powershell
+$result = $graph | Invoke-TaskGraph
+$result = $graph | Invoke-TaskGraph -Target Pack   # does not run Test
+
+$result.Success
+$result.Tasks.Version.Output
+$result.Tasks.Values                               # status, duration and output of each task
+```
+
+[samples/build.ps1](samples/build.ps1) is a complete example. Bob needs PowerShell 7.6 or later.
+
+## Build it
+
+```powershell
+./build.ps1 build
+Import-Module ./publish/bob
+```
+
+`./build.ps1 test` tests the module in `publish`, so build first.
+
+[build.graph.ps1](build.graph.ps1) has the same tasks as a graph, so bob builds itself: `./build.graph.ps1 Build, Test`. It tests a newly assembled module, so you do not have to build first.
+
+## Use the output of a task
+
+- Everything a task writes to the output stream is its output: `$null` for no items, the item itself for one, and an array for more.
+- Commands such as `dotnet` and `git` write to the output stream too. Add `| Write-Host` to send their text to the log instead.
+- Return files with `Get-Item`, not as relative paths. The next task has a different current directory.
+- Tasks share the same objects, not copies. Do not change the output of another task.
+
+## Wait for a task without using its output
+
+Name the tasks with `-DependsOn`:
+
+```powershell
+$graph = TaskGraph {
+    Task Lint { Write-Host "linting" }
+    Task Test { Write-Host "testing" }
+    Task Publish -DependsOn Lint, Test { "published" }
+}
+```
+
+You can combine it with `$using:` and `-If`. If a task in `-DependsOn` is skipped, this task is skipped too.
+
+A mistyped name, a duplicate name or a circular dependency is an error before any task runs.
+
+## Pass in values
+
+A task cannot see the variables and functions of your session. Pass values with `-Parameter`, and use them like the output of a task:
+
+```powershell
+$graph = TaskGraph {
+    Task Greet { "Hello $using:Name1" }
+}
+$graph | Invoke-TaskGraph -Parameter @{ Name1 = 'Bob' }
+```
+
+## Run a task only if a condition is true
+
+`-If` takes a condition that is checked when the task is about to start. It can use the output of other tasks:
+
+```powershell
+$graph = TaskGraph {
+    Task Branch { git branch --show-current }
+    Task Pack { Get-Date }
+    Task Deploy -If { $using:Branch -eq 'main' } { "Deploying $using:Pack" }
+    Task Notify { "Deployed: $using:Deploy" }
+}
+```
+
+On another branch, `Deploy` is skipped, and so is `Notify` because it needs the output of `Deploy`. This is not a failure: the other tasks run and `$result.Success` is true. `$result.Tasks.Deploy.SkipReason` tells why a task was skipped.
+
+- A reference in the condition makes the task wait, like a reference in the task.
+- The condition is checked after everything the task depends on has finished. In the example, `Pack` always runs.
+- The result counts as true or false as in an `if` statement. The string `'false'` is true.
+- An error in the condition makes the task fail.
+- If later tasks should run anyway, use an `if` statement inside the task instead of `-If`. The task then succeeds without output.
+
+## Work with files
+
+Each task starts in its own empty temporary directory, so parallel tasks can write `./out.txt` without a conflict. Bob deletes the directories when the graph ends. `-KeepWorkspace` keeps them, and the `Workspace` property of the result has their location.
+
+| In a task | |
+|---|---|
+| `Import-TaskItem ./src` | Copies from the project to the task directory. |
+| `Export-TaskItem app.zip ./output` | Copies from the task directory to the project. If two tasks export the same file, the second one fails. |
+| `$ProjectRoot` | The project directory, to read files in place. |
+
+The second argument of both commands is a directory. The project is the current location when you create the graph, or the value of `-ProjectRoot`.
+
+This is not a sandbox. Bob cannot stop these:
+
+- Writing to an absolute path works from any task.
+- .NET methods such as `[IO.File]::WriteAllText('out.txt', '')` resolve relative paths against the directory of the process, not of the task. Use `"$PWD/out.txt"`.
+- All tasks share environment variables, so a change to `$env:PATH` affects the others.
+
+## When a task fails
+
+A task fails on any error, including a native command with a nonzero exit code. Running tasks finish, and tasks that have not started are skipped. `Invoke-TaskGraph` returns the result, then writes an error for each failed task. In a build script, use `-ErrorAction Stop`.
+
+To end a task early, use `return`. `exit` makes the task fail.
+
+## Progress
+
+An interactive terminal shows a live view. When the output is redirected or the `CI` environment variable is set, each event is a line of its own:
+
+```text
+#1 [Version] START
+#1 [Version] DONE 0.1s
+#2 [Compile] START
+```
+
+Choose with `-Progress Tty`, `Plain` or `None`. The `Log` property of each task result has its log.
