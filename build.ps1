@@ -61,6 +61,7 @@ $manifest = @{
     FormatsToProcess     = "$module.format.ps1xml"
     ModuleVersion        = [version]::new($Major, $Minor, $Build, $Revision)
     PowerShellVersion    = '7.6'
+    LicenseUri           = "https://github.com/cdhunt/$module/blob/main/LICENSE"
     ProjectUri           = "https://github.com/cdhunt/$module"
     RootModule           = "$module.psm1"
     Tags                 = @('build', 'task', 'graph', 'dag', 'parallel')
@@ -79,7 +80,7 @@ function Build {
 
     New-Item -Path $publish -ItemType Directory -ErrorAction SilentlyContinue | Out-Null
 
-    Copy-Item -Path @("$src/$module.psm1", "$src/$module.format.ps1xml", "$parent/readme.md") -Destination $publish
+    Copy-Item -Path @("$src/$module.psm1", "$src/$module.format.ps1xml", "$parent/readme.md", "$parent/LICENSE") -Destination $publish
 
     # The internal scripts run in the runspaces of tasks, so the module does not load them
     Copy-Item -Path "$src/internal" -Destination $publish -Recurse

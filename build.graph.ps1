@@ -93,9 +93,9 @@ $graph = TaskGraph -ProjectRoot $PSScriptRoot {
 
     # Assembles the module in the directory of the task
     Task Module {
-        Import-TaskItem ./src, ./readme.md
+        Import-TaskItem ./src, ./readme.md, ./LICENSE
         $null = New-Item ./bob/public, ./bob/private -ItemType Directory
-        Copy-Item ./src/bob.psm1, ./src/bob.format.ps1xml, ./readme.md -Destination ./bob
+        Copy-Item ./src/bob.psm1, ./src/bob.format.ps1xml, ./readme.md, ./LICENSE -Destination ./bob
 
         # The internal scripts run in the runspaces of tasks, so the module does not load them
         Copy-Item ./src/internal -Destination ./bob -Recurse
@@ -123,6 +123,7 @@ $graph = TaskGraph -ProjectRoot $PSScriptRoot {
             FormatsToProcess     = 'bob.format.ps1xml'
             ModuleVersion        = [version]::new($current.Major, $current.Minor, $current.Build, $current.Revision)
             PowerShellVersion    = '7.6'
+            LicenseUri           = 'https://github.com/cdhunt/bob/blob/main/LICENSE'
             ProjectUri           = 'https://github.com/cdhunt/bob'
             RootModule           = 'bob.psm1'
             Tags                 = 'build', 'task', 'graph', 'dag', 'parallel'
