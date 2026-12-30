@@ -343,7 +343,7 @@ function New-ModuleDoc {
     $documented = @($Build.Modules | Where-Object { $_.Docs })
     if (!$documented) { throw "No module has the setting Docs, the directory for its documentation." }
 
-    Install-RequiredModule -Module $Module -Extra @{ Name = 'Build-Docs'; Minimum = '0.2.0.2'; Maximum = $null }
+    Install-RequiredModule -Module $Module -Extra @{ Name = 'Build-Docs'; Minimum = '0.2.1'; Maximum = $null }
     Import-Module Build-Docs -Global
     # A module can require another one of this build, so load them in the order of the settings
     foreach ($folder in $Module) { Import-Module $folder.FullName -Global }
