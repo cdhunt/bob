@@ -42,6 +42,8 @@ class TaskGraphResult {
     # Only set when the task directories are kept
     [string] $Workspace
     [System.Collections.Specialized.OrderedDictionary] $Tasks
+    # From Find-Secret, for Hide-TaskSecret. The passwords are secure strings.
+    hidden [object[]] $Secrets = @()
 }
 
 # build.ps1 adds the lines that load the functions

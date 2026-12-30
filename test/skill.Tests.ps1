@@ -76,11 +76,26 @@ foreach ($name in 'api', 'web') { Run "Test_$name" ([scriptblock]::Create("'hi $
         }
     }
 
+    It 'hides secrets in the report and the saved files' {
+        $result = Invoke-Runner @'
+param ([securestring] $Key = (ConvertTo-SecureString 'token-123' -AsPlainText))
+Run Show { "run $(ConvertFrom-SecureString $using:Key -AsPlainText)" }
+Task Data { [pscustomobject]@{ Value = ConvertFrom-SecureString $using:Key -AsPlainText } }
+'@
+        $result.ExitCode | Should -Be 0
+        $result.Text | Should -Match '    run \*\*\*'
+        $result.Text | Should -Not -Match 'token-123'
+        $files = Get-ChildItem $result.Report -Include *.log, *.out -Recurse
+        $files | Should -HaveCount 3
+        $files | Get-Content -Raw | Should -Not -Match 'token-123'
+    }
+
     It 'rejects <Label> with exit code 2' -ForEach @(
         @{ Label = 'an unknown reference'; Graph = 'Task A { $using:Bb }'; Argument = @(); Message = '*uses $using:Bb on line 1*' }
         @{ Label = 'an unknown task'; Graph = 'Task A { 1 }'; Argument = 'B'; Message = "*no task 'B'. The tasks are: A*" }
         @{ Label = 'an unknown parameter'; Graph = 'Task A { 1 }'; Argument = 'B=1'; Message = "*no parameter 'B'*" }
         @{ Label = 'a value of the wrong type'; Graph = 'param ([int] $N) Task A { $using:N }'; Argument = 'N=x'; Message = '*N*' }
+        @{ Label = 'a secret on the command line'; Graph = 'param ([securestring] $Key) Task A { $using:Key }'; Argument = 'Key=x'; Message = "*'Key' is a secret*" }
         @{ Label = 'a reserved parameter name, also with -Plan'; Graph = 'param ($Count) Task A { $using:Count }'; Argument = '-Plan'; Message = "*'Count' cannot be a parameter name*" }
         @{ Label = 'a syntax error'; Graph = 'Run A { if ( }'; Argument = @(); Message = '*Line 1: Missing condition*' }
     ) {

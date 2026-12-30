@@ -11,7 +11,7 @@ BeforeAll {
 Describe 'Module' {
     It 'exports only the public commands' {
         $module = Get-Module bob
-        $module.ExportedFunctions.Keys | Sort-Object | Should -Be 'Invoke-TaskGraph', 'New-GraphTask', 'New-TaskGraph'
+        $module.ExportedFunctions.Keys | Sort-Object | Should -Be 'Hide-TaskSecret', 'Invoke-TaskGraph', 'New-GraphTask', 'New-TaskGraph'
         $module.ExportedAliases.Keys | Sort-Object | Should -Be 'Task', 'TaskGraph'
     }
 }
@@ -387,6 +387,115 @@ Describe 'Failure' {
 
     It 'stops the caller with -ErrorAction Stop' {
         { TaskGraph { Task A { throw 'broken' } } | Invoke-TaskGraph @quiet -ErrorAction Stop } | Should -Throw '*broken*'
+    }
+}
+
+Describe 'Secrets' {
+    BeforeAll {
+        $script:plain = 'p@ss w0rd/+x'
+        $script:secure = ConvertTo-SecureString $plain -AsPlainText
+        $script:credential = [pscredential]::new('me', $secure)
+    }
+
+    It 'gives tasks the same type of object' {
+        $graph = TaskGraph { Task A { ($using:Key).GetType().Name; ($using:Login).GetType().Name; ConvertFrom-SecureString $using:Key -AsPlainText } }
+        $result = $graph | Invoke-TaskGraph @quiet -Parameter @{ Key = $secure; Login = $credential } -ErrorAction Stop
+        $result.Tasks.A.Output | Should -Be 'SecureString', 'PSCredential', $plain
+    }
+
+    It 'hides <Label> in the log' -ForEach @(
+        @{ Label = 'a secure string'; Block = { Write-Host "a $(ConvertFrom-SecureString $using:Key -AsPlainText) b" } }
+        @{ Label = 'a password'; Block = { Write-Host "a $(($using:Login).GetNetworkCredential().Password) b" } }
+        @{ Label = 'a nested secret'; Block = { Write-Host "a $(ConvertFrom-SecureString ($using:Nested).List[0].Token -AsPlainText) b" } }
+        @{ Label = 'the URL encoding'; Block = { Write-Host "a $([uri]::EscapeDataString((ConvertFrom-SecureString $using:Key -AsPlainText))) b" } }
+        @{ Label = 'Base64'; Block = { Write-Host "a $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertFrom-SecureString $using:Key -AsPlainText)))) b" } }
+        @{ Label = 'basic authentication'; Block = { Write-Host "a $([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('me:' + ($using:Login).GetNetworkCredential().Password))) b" } }
+    ) {
+        $values = @{
+            Key    = $secure
+            Login  = $credential
+            Nested = @{ List = @([pscustomobject]@{ Token = $secure }) }
+        }
+        # Only the parameter that the task uses, so that each kind is found by itself
+        $graph = TaskGraph { Task A $Block }
+        $name = $graph.Tasks.A.References[0].Name
+        $result = $graph | Invoke-TaskGraph @quiet -Parameter @{ $name = $values[$name] } -ErrorAction Stop
+        $result.Tasks.A.Log | Should -BeExactly 'a *** b'
+    }
+
+    It 'hides secrets in all streams, and in the plain display' {
+        $graph = TaskGraph {
+            Task A {
+                $text = ConvertFrom-SecureString $using:Key -AsPlainText
+                Write-Warning $text
+                Write-Verbose $text
+                Write-Error $text -ErrorAction Continue
+                throw $text
+            }
+        }
+        $all = $graph | Invoke-TaskGraph -Progress Plain -Verbose -Parameter @{ Key = $secure } -ErrorAction SilentlyContinue 6>&1
+        $lines = @($all | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { "$_" })
+        $lines -join "`n" | Should -Not -Match ([regex]::Escape($plain))
+        $lines | Should -Contain '#1 [A] WARNING: ***'
+        $lines | Should -Contain '#1 [A] VERBOSE: ***'
+        $lines | Should -Contain '#1 [A] ERROR: ***'
+        $lines[-1] | Should -BeLike '#1 `[A`] FAILED *: `*`*`*'
+    }
+
+    It 'hides secrets in errors, and keeps the line' {
+        $graph = TaskGraph {
+            Task A {
+                throw [System.InvalidOperationException]::new('outer', [System.Exception]::new((ConvertFrom-SecureString $using:Key -AsPlainText)))
+            }
+            Task B {
+                Write-Error "x $(ConvertFrom-SecureString $using:Key -AsPlainText)" -TargetObject (ConvertFrom-SecureString $using:Key -AsPlainText)
+            }
+        }
+        foreach ($name in 'A', 'B') {
+            $result = $graph | Invoke-TaskGraph @quiet -Target $name -Parameter @{ Key = $secure } -ErrorVariable problems -ErrorAction SilentlyContinue
+            $problems[0].Exception.Message | Should -BeLike "Task '$name' failed (bob.Tests.ps1:*): $($name -eq 'A' ? 'outer' : 'x `*`*`*')"
+            foreach ($record in $problems[0], $result.Tasks[$name].ErrorRecord) {
+                "$($record.Exception) $($record.TargetObject) $($record.FullyQualifiedErrorId) $($record.CategoryInfo)" |
+                    Should -Not -Match ([regex]::Escape($plain))
+            }
+        }
+    }
+
+    It 'does not change an error without a secret' {
+        $graph = TaskGraph { Task A { throw [System.IO.IOException]::new('broken') } }
+        $result = $graph | Invoke-TaskGraph @quiet -Parameter @{ Key = $secure } -ErrorAction SilentlyContinue
+        $result.Tasks.A.ErrorRecord.Exception | Should -BeOfType System.IO.IOException
+    }
+
+    It 'hides a secret that a task returns, also in its own log' {
+        $graph = TaskGraph {
+            Task Token { Write-Host 'got token-123'; ConvertTo-SecureString 'token-123' -AsPlainText }
+            Task Use { Write-Host "using $(ConvertFrom-SecureString $using:Token -AsPlainText)"; ($using:Token).Dispose() }
+            Task Later -DependsOn Use { Write-Host 'token-123' }
+        }
+        $result = $graph | Invoke-TaskGraph @quiet -ErrorAction Stop
+        $result.Tasks.Token.Log | Should -BeExactly 'got ***'
+        $result.Tasks.Use.Log | Should -BeExactly 'using ***'
+        $result.Tasks.Later.Log | Should -BeExactly '***'
+    }
+
+    It 'hides each long line of a secret with several lines' {
+        $key = ConvertTo-SecureString "-----BEGIN-----`nabcdefghij`n}" -AsPlainText
+        $graph = TaskGraph { Task A { (ConvertFrom-SecureString $using:Key -AsPlainText) -split "`n" | Write-Host } }
+        ($graph | Invoke-TaskGraph @quiet -Parameter @{ Key = $key }).Tasks.A.Log | Should -BeExactly '***', '***', '}'
+    }
+
+    It 'ignores empty secrets' {
+        $graph = TaskGraph { Task A { Write-Host 'a b' } }
+        $values = @{ Key = [securestring]::new(); Login = [pscredential]::Empty; Space = ConvertTo-SecureString ' ' -AsPlainText }
+        ($graph | Invoke-TaskGraph @quiet -Parameter $values -ErrorAction Stop).Tasks.A.Log | Should -BeExactly 'a b'
+    }
+
+    It 'does not change the output, but can hide secrets in it' {
+        $graph = TaskGraph { Task A { "x $(ConvertFrom-SecureString $using:Key -AsPlainText)"; '' } }
+        $result = $graph | Invoke-TaskGraph @quiet -Parameter @{ Key = $secure }
+        $result.Tasks.A.Output | Should -BeExactly "x $plain", ''
+        $result.Tasks.A.Output | Hide-TaskSecret $result | Should -BeExactly 'x ***', ''
     }
 }
 

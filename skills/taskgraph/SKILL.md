@@ -7,7 +7,7 @@ description: Runs several shell or PowerShell steps as a dependency graph, in pa
 
 Write the steps as tasks. A task that uses `$using:Other` waits for the task `Other`. All other tasks run in parallel.
 
-It needs PowerShell 7.6 or later (`pwsh`) and the module [bob](https://github.com/cdhunt/bob). If the runner says that bob is missing, ask the user before you install it.
+It needs PowerShell 7.6 or later (`pwsh`) and the module [bob](https://github.com/cdhunt/bob) 1.2 or later. If the runner says that bob is not installed, ask the user before you install it.
 
 ## Run a graph
 
@@ -100,6 +100,18 @@ foreach ($project in 'api', 'web') {
     Run "Test_$project" ([scriptblock]::Create("npm test --prefix $project"))
 }
 ```
+
+## Use secrets
+
+Never write a secret in a graph or on the command line. Declare a parameter that reads it from where the user keeps it, as a `SecureString` or `PSCredential`:
+
+```powershell
+param ([securestring] $ApiKey = (ConvertTo-SecureString $env:API_KEY -AsPlainText))
+
+Run Upload { Invoke-RestMethod https://example.com/upload -Method Post -Authentication Bearer -Token $using:ApiKey }
+```
+
+Use `ConvertFrom-SecureString $using:ApiKey -AsPlainText` only in the command that needs plain text. The report, the logs and the saved outputs show `***` instead of the secret, but a changed or shortened secret is not recognized, so do not print it.
 
 ## Work safely
 

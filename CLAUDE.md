@@ -60,6 +60,7 @@ Things that are easy to break:
 - **Reserved names.** Task and parameter names become variables and dictionary keys. Add new internal variables to the list in `Assert-TaskName`.
 - **Dictionaries keyed by user names.** A key can hide a property such as `Keys`. Existing code uses `get_Keys()` and `get_Values()` where names are not checked yet.
 - **Failed or skipped.** After a failure, no new task starts. A false `-If` skips only the task and its dependents, and the graph can still succeed.
+- **Secrets.** Text from a task must go through `Hide-SecretText` or `Hide-ErrorSecret` before it is stored or shown. Keep `SecureString` objects, and do not store the result of `Get-SecretText`.
 - **Order of results.** `Invoke-TaskGraph` returns the result first, and then writes the errors.
 
 ## How bob.builder is organized

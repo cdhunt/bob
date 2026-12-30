@@ -107,6 +107,35 @@ $graph = TaskGraph {
 $graph | Invoke-TaskGraph -Parameter @{ Name1 = 'Bob' }
 ```
 
+## Use secrets
+
+Pass a secret as a `SecureString` or `PSCredential` object. The task gets the same object, and converts it to plain text only where a command needs that:
+
+```powershell
+$graph = TaskGraph {
+    Task Upload {
+        Invoke-RestMethod https://example.com/upload -Method Post -Authentication Bearer -Token $using:ApiKey
+    }
+    Task Push {
+        ConvertFrom-SecureString $using:ApiKey -AsPlainText | docker login -u me --password-stdin | Write-Host
+    }
+}
+$graph | Invoke-TaskGraph -Parameter @{ ApiKey = Read-Host 'API key' -AsSecureString }
+```
+
+A task can also return a secret, for example from `Get-Secret` of the module SecretManagement. In CI, use `ConvertTo-SecureString $env:API_KEY -AsPlainText`.
+
+If the text of a secret appears in a log, in the progress display or in the error of a task, Bob replaces it with `***`. This includes its Base64 and URL encoding, and the Base64 form of `user:password` for a credential. User names are not hidden.
+
+This is a safety net, not a guarantee:
+
+- Only `SecureString` and `PSCredential` objects count as secrets, also inside arrays, hashtables and custom objects. Bob does not know about a secret in a plain string.
+- A secret that a task returns is known when that task ends. If the task itself prints it, the progress display may already have shown it, but the saved log hides it.
+- Bob cannot find a secret that was split, shortened or encoded in another way. It also does not see text that a task writes with `[Console]::WriteLine` or to a file.
+- The output of a task is data for other tasks, so it is not changed. Before you print or save it, use `$text | Hide-TaskSecret $result`.
+- An error that contained a secret is replaced by a copy without the original exception.
+- PowerShell encrypts a `SecureString` in memory only on Windows. To search the logs, Bob decrypts the secrets for a moment each time there is new text.
+
 ## Run a task only if a condition is true
 
 `-If` takes a condition that is checked when the task is about to start. It can use the output of other tasks:
