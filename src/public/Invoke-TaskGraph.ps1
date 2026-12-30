@@ -11,6 +11,10 @@
     Each task starts in its own temporary directory. The directories are deleted when the graph ends, so a task
     must copy the files that you want to keep to the project with Export-TaskItem.
 
+    SecureString and PSCredential objects in the parameters or in the output of a task are secrets. If their text
+    appears in a log or an error, it is replaced with ***. The output of tasks does not change: use Hide-TaskSecret
+    before you print or save it.
+
     The command returns the result first and then writes an error for each task that failed. To stop a script when
     a task fails, use -ErrorAction Stop.
 .PARAMETER Graph
@@ -19,6 +23,7 @@
     Runs only these tasks and the tasks they depend on. The default is all tasks.
 .PARAMETER Parameter
     Values that tasks can use like the output of a task: @{ Configuration = 'Release' } sets $using:Configuration.
+    Pass secrets as SecureString or PSCredential objects.
 .PARAMETER ThrottleLimit
     The highest number of tasks to run at the same time. The default is the number of processors.
 .PARAMETER Progress
@@ -31,6 +36,10 @@
     $result.Tasks.Pack.Output
 .EXAMPLE
     $graph | Invoke-TaskGraph -Parameter @{ Configuration = 'Release' } -ErrorAction Stop
+.EXAMPLE
+    $graph | Invoke-TaskGraph -Parameter @{ ApiKey = Read-Host 'API key' -AsSecureString }
+
+    Tasks get $using:ApiKey as a SecureString.
 .INPUTS
     TaskGraph
 .OUTPUTS
@@ -73,6 +82,10 @@ function Invoke-TaskGraph {
         # The destination files of exports, to stop two tasks from writing the same file
         $pathComparer = $IsLinux ? [StringComparer]::Ordinal : [StringComparer]::OrdinalIgnoreCase
         $exports = [System.Collections.Concurrent.ConcurrentDictionary[string, string]]::new($pathComparer)
+
+        # Grows when a task returns a secret
+        $secrets = [System.Collections.Generic.List[object]]::new()
+        foreach ($item in Find-Secret -Value $Parameter) { $secrets.Add($item) }
 
         $results = [ordered]@{}
         $runs = [ordered]@{}
@@ -131,10 +144,20 @@ function Invoke-TaskGraph {
                 foreach ($run in $running) {
                     # Check this before reading the log, so that the last lines are not missed
                     $completed = $run.Handle.IsCompleted
-                    $lines = @(Receive-TaskLog -Run $run)
+                    $lines = @(Receive-TaskLog -Run $run -Secret $secrets)
                     if ($lines) { Write-ProgressEvent -Display $display -Run $run -Line $lines }
                     if ($completed) {
-                        Complete-GraphTask -Run $run
+                        $known = $secrets.Count
+                        Complete-GraphTask -Run $run -Secret $secrets
+                        if ($secrets.Count -gt $known) {
+                            # The task may have written the secret to its log before it returned it
+                            $secretText = @(Get-SecretText -Secret $secrets.GetRange($known, $secrets.Count - $known))
+                            foreach ($item in $results.Values) {
+                                $log = $item.Log
+                                for ($i = 0; $i -lt $log.Count; $i++) { $log[$i] = Hide-SecretText -Text $log[$i] -SecretText $secretText }
+                            }
+                            $secretText = $null
+                        }
                         if ($run.Result.Status -eq 'Failed') { $failed = $true }
                         Write-ProgressEvent -Display $display -Run $run
                         if ($run.Result.Status -eq 'Skipped') {
@@ -164,6 +187,7 @@ function Invoke-TaskGraph {
         $graphResult.Success = !$failed
         $graphResult.Duration = $watch.Elapsed
         $graphResult.Tasks = $results
+        $graphResult.Secrets = $secrets
         if ($KeepWorkspace) { $graphResult.Workspace = $workspace }
         $graphResult
 

@@ -1,6 +1,9 @@
-# Stores the output or the error of a task that has ended.
+# Stores the output or the error of a task that has ended. Adds the secrets in the output to the list.
 function Complete-GraphTask {
-    param ([pscustomobject]$Run)
+    param (
+        [pscustomobject]$Run,
+        [System.Collections.Generic.List[object]]$Secret
+    )
 
     $Run.Watch.Stop()
     $result = $Run.Result
@@ -10,8 +13,9 @@ function Complete-GraphTask {
     # the -ErrorVariable of the caller.
     $state = $Run.PowerShell.InvocationStateInfo
     if ($state.State -ne 'Completed') {
-        $result.ErrorRecord = $state.Reason.ErrorRecord ??
+        $record = $state.Reason.ErrorRecord ??
             [System.Management.Automation.ErrorRecord]::new($state.Reason, 'TaskStopped', 'OperationStopped', $result.Name)
+        $result.ErrorRecord = Hide-ErrorSecret -ErrorRecord $record -Secret $Secret
         $result.Status = 'Failed'
     }
     elseif (!$Run.PowerShell.Runspace.SessionStateProxy.GetVariable('BobCompleted')) {
@@ -28,6 +32,7 @@ function Complete-GraphTask {
         $output = @($Run.PowerShell.EndInvoke($Run.Handle))
         # An if statement would unroll an output item that is itself an array
         $result.Output = $output.Count -eq 0 ? $null : ($output.Count -eq 1 ? $output[0] : $output)
+        foreach ($item in Find-Secret -Value $result.Output) { $Secret.Add($item) }
         $result.Status = 'Succeeded'
     }
 

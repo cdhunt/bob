@@ -61,6 +61,17 @@ There is no order computed in advance. Each pass of the loop does these steps:
 2. **Clean up.** Tasks that are still running, for example after Ctrl+C, are stopped. The workspace is deleted, unless you use `-KeepWorkspace`.
 3. **Return the result, then the errors.** The result comes first, and then one error for each failed task, with its file and line where possible.
 
+## Secrets
+
+[Find-Secret](../src/private/Find-Secret.ps1) collects the `SecureString` and `PSCredential` objects in the parameters before the first task starts, and in the output of each task when it ends. The list has secure copies, never plain text.
+
+[Get-SecretText](../src/private/Get-SecretText.ps1) decrypts them, only when there is new text to check, and the result is not stored. There are two places where text leaves a task, and both replace secrets before they store or show it:
+
+- `Receive-TaskLog`, for the log and the progress display.
+- `Complete-GraphTask`, for the error. If it contains a secret, [Hide-ErrorSecret](../src/private/Hide-ErrorSecret.ps1) makes a new error record, because the original exception and target object could contain it too.
+
+When a task returns a new secret, the logs so far are checked again. The output of tasks is never changed. The result keeps the list, so that `Hide-TaskSecret` can remove the secrets from other text.
+
 ## The script of a task
 
 A task does not run its script block directly. [ConvertTo-TaskScript](../src/private/ConvertTo-TaskScript.ps1) creates a new script from its text, in which `$using:Version` becomes `$Version`. Isolated references do not change. For `Pack`, the script is:

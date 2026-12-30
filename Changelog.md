@@ -2,6 +2,12 @@
 
 <!-- The section for the current major.minor version becomes the release notes on the PowerShell Gallery. -->
 
+## 1.2
+
+bob supports secrets. Pass them to tasks as `SecureString` or `PSCredential` objects, or return them from a task. If their text appears in a log, in the progress display or in an error, bob replaces it with `***`. The new command `Hide-TaskSecret` does the same for other text, such as the output of a task.
+
+The runner of the taskgraph skill also hides secrets in its report, and now needs bob 1.2.
+
 ## 1.1
 
 The new module bob.builder builds, tests and publishes PowerShell modules with a task graph. bob itself has no changes.

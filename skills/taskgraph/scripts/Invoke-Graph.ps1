@@ -87,6 +87,9 @@ function Get-GraphParameter([string]$Path, [hashtable]$Given) {
         if (!$declared.ContainsKey($name)) {
             throw "The graph has no parameter '$name'. Its parameters are: $(($declared.Keys | Sort-Object) -join ', ')"
         }
+        if ($declared[$name] -in [securestring], [pscredential]) {
+            throw "The parameter '$name' is a secret, so it cannot be on the command line. Give it a default value that reads it, such as from an environment variable."
+        }
         if ($declared[$name] -in [bool], [switch]) { $Given[$name] = [bool]::Parse($Given[$name]) }
     }
     if (!$declared.Count) { return @{} }
@@ -97,15 +100,15 @@ function Get-GraphParameter([string]$Path, [hashtable]$Given) {
 
 function Get-PlainLine($Text) { @("$Text" -replace '\x1b\[[0-9;?]*[A-Za-z]' -split '\r?\n') }
 
-# Returns the output of a task as lines of text
-function Get-OutputLine($Output) {
+# Returns the output of a task as lines of text, without secrets. bob has already removed them from the log.
+function Get-OutputLine($Output, $Result) {
     if ($null -eq $Output) { return }
     $text = foreach ($item in $Output) {
         if ($item -is [System.IO.FileSystemInfo]) { $item.FullName }
         elseif ($item -is [string] -or $item -is [ValueType]) { "$item" }
         else { ($item | Out-String -Width 200).Trim() }
     }
-    Get-PlainLine ($text -join "`n").TrimEnd()
+    Get-PlainLine (Hide-TaskSecret -Result $Result -Text ($text -join "`n").TrimEnd())
 }
 
 # Shortens long lines, and leaves out lines in the middle
@@ -117,10 +120,10 @@ function Write-Excerpt([string[]]$Line, [int]$First, [int]$Last) {
 
 try {
     if (!$Graph) { throw 'Give the path of a graph file, or - to read the graph from standard input.' }
-    if (!(Get-Module bob -ListAvailable | Where-Object Version -GE '1.0')) {
-        throw 'The module bob is not installed. Install it with: Install-PSResource bob -Repository PSGallery'
+    if (!(Get-Module bob -ListAvailable | Where-Object Version -GE '1.2')) {
+        throw 'The module bob 1.2 or later is not installed. Install it with: Install-PSResource bob -Repository PSGallery'
     }
-    Import-Module bob -MinimumVersion 1.0
+    Import-Module bob -MinimumVersion 1.2
 
     $id = '{0:yyyyMMdd-HHmmss}-{1}' -f (Get-Date), [guid]::NewGuid().ToString('n').Substring(0, 6)
     $report = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), 'bob-runs', $id)
@@ -182,7 +185,7 @@ foreach ($item in $results) { $count["$($item.Status)"]++ }
 
 foreach ($item in $results) {
     $log = @($item.Log | ForEach-Object { Get-PlainLine $_ })
-    $output = @(Get-OutputLine $item.Output)
+    $output = @(Get-OutputLine $item.Output $result)
     if ($log) { $log | Set-Content (Join-Path $report "$($item.Name).log") }
     if ($output) { $output | Set-Content (Join-Path $report "$($item.Name).out") }
 
