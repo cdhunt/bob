@@ -2,6 +2,10 @@
 
 Bob runs a graph of PowerShell tasks. When a task uses the output of another task, it waits for that task. Everything else runs in parallel, similar to `docker buildx`.
 
+[![Build](https://github.com/cdhunt/bob/actions/workflows/powershell.yml/badge.svg?branch=main)](https://github.com/cdhunt/bob/actions/workflows/powershell.yml)
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/bob)](https://www.powershellgallery.com/packages/bob)
+[![Downloads](https://img.shields.io/powershellgallery/dt/bob)](https://www.powershellgallery.com/packages/bob)
+
 ```powershell
 $graph = TaskGraph {
     Task Version { '1.2.3' }
@@ -44,20 +48,19 @@ $result.Tasks.Version.Output
 $result.Tasks.Values                               # status, duration and output of each task
 ```
 
-[samples/build.ps1](samples/build.ps1) is a complete example. Bob needs PowerShell 7.6 or later.
+[samples/build.ps1](samples/build.ps1) is a complete example.
+
+## Install
+
+```powershell
+Install-PSResource bob
+```
+
+Needs PowerShell 7.6 or later.
 
 ## Build PowerShell modules
 
 [bob.builder](builder/readme.md) is a second module with ready-made tasks to build, test and publish PowerShell modules.
-
-## Build this project
-
-```powershell
-./build.ps1 Build, Test
-Import-Module ./publish/bob
-```
-
-[build.ps1](build.ps1) uses bob.builder, so both modules build themselves from source.
 
 ## Use the output of a task
 
@@ -149,3 +152,15 @@ An interactive terminal shows a live view. When the output is redirected or the 
 ```
 
 Choose with `-Progress Tty`, `Plain` or `None`. The `Log` property of each task result has its log.
+
+## Build
+
+```powershell
+./build.ps1 Build, Test
+```
+
+The modules are in `publish/bob` and `publish/bob.builder`. The build needs PowerShell 7.6 or later. [build.ps1](build.ps1) uses bob.builder, so both modules build themselves from source.
+
+## Changelog and license
+
+See the [changelog](Changelog.md) for the changes in each version. Licensed under the [Apache License 2.0](LICENSE).

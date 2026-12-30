@@ -2,11 +2,17 @@
 
 Builds, tests and publishes PowerShell modules with a [bob](https://github.com/cdhunt/bob) task graph. The standard tasks are ready to use: a project gives its settings, and adds or replaces tasks where it differs.
 
+[![Build](https://github.com/cdhunt/bob/actions/workflows/powershell.yml/badge.svg?branch=main)](https://github.com/cdhunt/bob/actions/workflows/powershell.yml)
+[![PowerShell Gallery](https://img.shields.io/powershellgallery/v/bob.builder)](https://www.powershellgallery.com/packages/bob.builder)
+[![Downloads](https://img.shields.io/powershellgallery/dt/bob.builder)](https://www.powershellgallery.com/packages/bob.builder)
+
+## Install
+
 ```powershell
-Install-PSResource bob.builder -Repository PSGallery
+Install-PSResource bob.builder
 ```
 
-It needs PowerShell 7.6 or later. The modules that you build can support older versions.
+Needs PowerShell 7.6 or later. The modules that you build can support older versions.
 
 ## Write a build script
 
@@ -107,3 +113,7 @@ Invoke-ModuleBuild Publish -Settings $settings -Prebuilt        # job 3
 - `Publish` needs an API key in the environment variable `PSPublishApiKey`. Set `PSPublishRepo` to publish to another repository than the PowerShell Gallery.
 - `-TestShell powershell` runs the tests in Windows PowerShell 5.1.
 - `Test` installs Pester and the modules in `RequiredModules` for the current user if they are missing.
+
+## Changelog and license
+
+See the [changelog](https://github.com/cdhunt/bob/blob/main/Changelog.md) for the changes in each version. Licensed under the [Apache License 2.0](https://github.com/cdhunt/bob/blob/main/LICENSE).
