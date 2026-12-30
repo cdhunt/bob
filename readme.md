@@ -1,5 +1,10 @@
 # Bob
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/mark-dark.svg">
+  <img src="assets/mark.svg" alt="bob logo" align="right" width="90" height="90">
+</picture>
+
 Bob runs a graph of PowerShell tasks. When a task uses the output of another task, it waits for that task. Everything else runs in parallel, similar to `docker buildx`.
 
 [![Build](https://github.com/cdhunt/bob/actions/workflows/powershell.yml/badge.svg?branch=main)](https://github.com/cdhunt/bob/actions/workflows/powershell.yml)
