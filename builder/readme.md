@@ -110,7 +110,7 @@ Invoke-ModuleBuild Publish -Settings $settings -Prebuilt        # job 3
 ```
 
 - With `-Prebuilt`, `Publish` does not run the tests, so make its job wait for the test jobs.
-- `Publish` needs an API key in the environment variable `PSPublishApiKey`. Set `PSPublishRepo` to publish to another repository than the PowerShell Gallery.
+- `Publish` needs an API key in the environment variable `PSPublishApiKey`. If the key appears in a log or an error of any task, it is replaced with `***`. Set `PSPublishRepo` to publish to another repository than the PowerShell Gallery.
 - `-TestShell powershell` runs the tests in Windows PowerShell 5.1.
 - `Test` installs Pester and the modules in `RequiredModules` for the current user if they are missing.
 

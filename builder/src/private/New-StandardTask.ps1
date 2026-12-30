@@ -24,7 +24,7 @@ function New-StandardTask {
         # An earlier job of the pipeline has tested these modules
         New-GraphTask Publish {
             Import-Module $using:Builder
-            Publish-BuiltModule -Module $using:Module
+            Publish-BuiltModule -Module $using:Module -ApiKey ($using:BuildSettings).PublishApiKey
         }
     }
     else {
@@ -47,7 +47,7 @@ function New-StandardTask {
 
         New-GraphTask Publish -DependsOn Test {
             Import-Module $using:Builder
-            Publish-BuiltModule -Module $using:Module
+            Publish-BuiltModule -Module $using:Module -ApiKey ($using:BuildSettings).PublishApiKey
         }
     }
 

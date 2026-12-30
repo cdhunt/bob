@@ -58,7 +58,7 @@ $settings = @(
             GUID            = '6f0b7f0e-2b43-4c55-9d0c-0a4c0a1f7f53'
             Description     = 'Build, test and publish PowerShell modules with a bob task graph.'
             AliasesToExport = @()
-            RequiredModules = @(@{ ModuleName = 'bob'; ModuleVersion = '1.0.3' })
+            RequiredModules = @(@{ ModuleName = 'bob'; ModuleVersion = '1.2' })
             Tags            = 'build', 'module', 'test', 'publish'
         }
     }

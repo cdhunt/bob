@@ -13,8 +13,9 @@
     Build      Copies the assembled modules to the output directory.
     Test       Tests the assembled modules with Pester, in another process.
     Docs       Writes the help of the modules as Markdown.
-    Publish    Publishes the modules if the tests pass. Needs the environment variable PSPublishApiKey. To publish to
-               another repository than the PowerShell Gallery, set PSPublishRepo to its name.
+    Publish    Publishes the modules if the tests pass. Needs the environment variable PSPublishApiKey, and hides its
+               value in logs and errors. To publish to another repository than the PowerShell Gallery, set
+               PSPublishRepo to its name.
 
     Add tasks with -Tasks. A task with the name of a standard task replaces it.
 .PARAMETER Target
@@ -145,6 +146,9 @@ function Invoke-ModuleBuild {
         New-StandardTask -Prebuilt:$Prebuilt | Where-Object Name -NotIn $custom.Name
         $custom
     }
+
+    # A secure string, so that bob hides the key in logs and errors
+    if ($env:PSPublishApiKey) { $build.PublishApiKey = [System.Net.NetworkCredential]::new('', $env:PSPublishApiKey).SecurePassword }
 
     # Fail now, not after the tests. A task of your own can work without the key.
     if ($Target -contains 'Publish' -and $custom.Name -notcontains 'Publish' -and !$env:PSPublishApiKey) {
