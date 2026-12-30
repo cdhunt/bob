@@ -373,9 +373,15 @@ function New-ModuleDoc {
 }
 
 function Publish-BuiltModule {
-    param ([System.IO.DirectoryInfo[]]$Module)
+    param (
+        [System.IO.DirectoryInfo[]]$Module,
 
-    if (!$env:PSPublishApiKey) { throw 'Set the environment variable PSPublishApiKey to an API key of the repository to publish to.' }
+        # The default is the environment variable PSPublishApiKey. bob hides the key only if it is a secure string.
+        [securestring]$ApiKey
+    )
+
+    if (!$ApiKey -and $env:PSPublishApiKey) { $ApiKey = [System.Net.NetworkCredential]::new('', $env:PSPublishApiKey).SecurePassword }
+    if (!$ApiKey) { throw 'Set the environment variable PSPublishApiKey to an API key of the repository to publish to.' }
     $repository = $env:PSPublishRepo ? $env:PSPublishRepo : 'PSGallery'
 
     # Publishing checks that the required modules can be found, also those of this build
@@ -385,7 +391,8 @@ function Publish-BuiltModule {
     try {
         foreach ($folder in $Module) {
             Write-Host "Publishing $($folder.Name) to $repository"
-            Publish-Module -Path $folder.FullName -Repository $repository -NuGetApiKey $env:PSPublishApiKey
+            # Publish-Module accepts only plain text
+            Publish-Module -Path $folder.FullName -Repository $repository -NuGetApiKey (ConvertFrom-SecureString $ApiKey -AsPlainText)
         }
     }
     finally { $env:PSModulePath = $modulePath }

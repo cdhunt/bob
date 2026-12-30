@@ -235,6 +235,64 @@ Describe 'Prebuilt modules' {
     }
 }
 
+Describe 'Publishing' {
+    BeforeAll {
+        $project = New-Project
+        $common = @{ ProjectRoot = $project; Settings = @{ Name = 'Greeter' } }
+        $null = Invoke-ModuleBuild Build @common -Progress None
+
+        # Found before the real command, so that nothing is published
+        $null = New-Item "$project/fake/FakePublish/FakePublish.psm1" -Force -Value @'
+function Publish-Module {
+    param ($Path, $Repository, $NuGetApiKey)
+    Write-Host "to $Repository, length $($NuGetApiKey.Length), key $NuGetApiKey"
+    if ($Repository -eq 'Broken') { throw "rejected $NuGetApiKey" }
+}
+'@
+        New-ModuleManifest "$project/fake/FakePublish/FakePublish.psd1" -RootModule FakePublish.psm1 -FunctionsToExport Publish-Module
+
+        $saved = @{}
+        foreach ($name in 'PSModulePath', 'PSPublishApiKey', 'PSPublishRepo') { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
+        $env:PSModulePath = "$project/fake" + [System.IO.Path]::PathSeparator + $env:PSModulePath
+    }
+
+    BeforeEach {
+        $env:PSPublishApiKey = 'key-12345'
+        $env:PSPublishRepo = 'Fake'
+    }
+
+    AfterAll { foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
+
+    It 'passes the key to the command, but hides it in the log' {
+        $result = Invoke-ModuleBuild Publish -Prebuilt @common -Progress None
+        ($result | Where-Object Name -EQ Publish).Log | Should -Contain 'to Fake, length 9, key ***'
+    }
+
+    It 'hides the key in errors' {
+        $env:PSPublishRepo = 'Broken'
+        $log = & { try { Invoke-ModuleBuild Publish -Prebuilt @common -Progress Plain } catch { "caught $_" } } 6>&1 | Out-String
+        $log | Should -Match 'caught .*rejected \*\*\*'
+        $log | Should -Not -Match 'key-12345'
+    }
+
+    It 'hides the key in the log of other tasks' {
+        $result = Invoke-ModuleBuild Show @common -Progress None -Tasks { Task Show { Write-Host "key $env:PSPublishApiKey" } }
+        $result.Log | Should -BeExactly 'key ***'
+    }
+
+    It 'uses the environment variable if a task of your own gives no key' {
+        $result = Invoke-ModuleBuild Release -Prebuilt @common -Progress None -Tasks {
+            Task Release { Import-Module $using:Builder; Publish-BuiltModule -Module $using:Module }
+        }
+        ($result | Where-Object Name -EQ Release).Log | Should -Contain 'to Fake, length 9, key ***'
+    }
+
+    It 'fails before anything runs if there is no key' {
+        $env:PSPublishApiKey = $null
+        { Invoke-ModuleBuild Publish -Prebuilt @common -Progress None } | Should -Throw '*Set the environment variable PSPublishApiKey*'
+    }
+}
+
 Describe 'Several modules' {
     It 'builds and tests them together' {
         $project = New-Project

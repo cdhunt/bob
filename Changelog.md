@@ -6,6 +6,8 @@
 
 bob supports secrets. Pass them to tasks as `SecureString` or `PSCredential` objects, or return them from a task. If their text appears in a log, in the progress display or in an error, bob replaces it with `***`. The new command `Hide-TaskSecret` does the same for other text, such as the output of a task.
 
+bob.builder hides the API key from `PSPublishApiKey` in the logs and errors of all tasks, and now needs bob 1.2.
+
 The runner of the taskgraph skill also hides secrets in its report, and now needs bob 1.2.
 
 ## 1.1
