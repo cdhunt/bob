@@ -164,6 +164,10 @@ An interactive terminal shows a live view. When the output is redirected or the 
 
 Choose with `-Progress Tty`, `Plain` or `None`. The `Log` property of each task result has its log.
 
+## How it works
+
+[How Bob Works](docs/how-bob-works.md) explains how bob builds and runs a graph, for people who want to change or debug it.
+
 ## Build
 
 ```powershell
