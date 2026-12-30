@@ -34,6 +34,7 @@ $common = @{
     VariablesToExport    = @()
     LicenseUri           = 'https://github.com/cdhunt/bob/blob/main/LICENSE'
     ProjectUri           = 'https://github.com/cdhunt/bob'
+    IconUri              = 'https://raw.githubusercontent.com/cdhunt/bob/main/assets/icon.png'
 }
 
 $settings = @(
