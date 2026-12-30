@@ -62,6 +62,12 @@ Needs PowerShell 7.6 or later.
 
 [bob.builder](builder/readme.md) is a second module with ready-made tasks to build, test and publish PowerShell modules.
 
+## Use it with an AI agent
+
+[skills/taskgraph](skills/taskgraph/SKILL.md) is a skill that teaches coding agents to write and run task graphs. Copy the directory to where your agent looks for skills, such as `~/.claude/skills` for Claude Code.
+
+It includes a [runner](skills/taskgraph/scripts/Invoke-Graph.ps1) for graph files, which writes a short report and sets the exit code. The runner adds the keyword `Run`, for commands that work in the project directory.
+
 ## Use the output of a task
 
 - Everything a task writes to the output stream is its output: `$null` for no items, the item itself for one, and an array for more.

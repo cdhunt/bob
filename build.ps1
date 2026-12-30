@@ -64,4 +64,4 @@ $settings = @(
 )
 
 $PSBoundParameters.Remove('Target') | Out-Null
-Invoke-ModuleBuild $Target @PSBoundParameters -Settings $settings -Changelog Changelog.md
+Invoke-ModuleBuild $Target @PSBoundParameters -Settings $settings -Changelog Changelog.md -Test @{ Include = 'skills' }
