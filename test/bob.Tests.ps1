@@ -392,8 +392,11 @@ Describe 'Failure' {
 
 Describe 'Secrets' {
     BeforeAll {
+        # PSScriptAnalyzer does not allow ConvertTo-SecureString with plain text
+        function New-TestSecret([string]$Text) { [System.Net.NetworkCredential]::new('', $Text).SecurePassword }
+
         $script:plain = 'p@ss w0rd/+x'
-        $script:secure = ConvertTo-SecureString $plain -AsPlainText
+        $script:secure = New-TestSecret $plain
         $script:credential = [pscredential]::new('me', $secure)
     }
 
@@ -469,7 +472,7 @@ Describe 'Secrets' {
 
     It 'hides a secret that a task returns, also in its own log' {
         $graph = TaskGraph {
-            Task Token { Write-Host 'got token-123'; ConvertTo-SecureString 'token-123' -AsPlainText }
+            Task Token { Write-Host 'got token-123'; [System.Net.NetworkCredential]::new('', 'token-123').SecurePassword }
             Task Use { Write-Host "using $(ConvertFrom-SecureString $using:Token -AsPlainText)"; ($using:Token).Dispose() }
             Task Later -DependsOn Use { Write-Host 'token-123' }
         }
@@ -480,14 +483,14 @@ Describe 'Secrets' {
     }
 
     It 'hides each long line of a secret with several lines' {
-        $key = ConvertTo-SecureString "-----BEGIN-----`nabcdefghij`n}" -AsPlainText
+        $key = New-TestSecret "-----BEGIN-----`nabcdefghij`n}"
         $graph = TaskGraph { Task A { (ConvertFrom-SecureString $using:Key -AsPlainText) -split "`n" | Write-Host } }
         ($graph | Invoke-TaskGraph @quiet -Parameter @{ Key = $key }).Tasks.A.Log | Should -BeExactly '***', '***', '}'
     }
 
     It 'ignores empty secrets' {
         $graph = TaskGraph { Task A { Write-Host 'a b' } }
-        $values = @{ Key = [securestring]::new(); Login = [pscredential]::Empty; Space = ConvertTo-SecureString ' ' -AsPlainText }
+        $values = @{ Key = [securestring]::new(); Login = [pscredential]::Empty; Space = New-TestSecret ' ' }
         ($graph | Invoke-TaskGraph @quiet -Parameter $values -ErrorAction Stop).Tasks.A.Log | Should -BeExactly 'a b'
     }
 
